@@ -30,6 +30,8 @@ class SecurityConfiguration {
                 // Counts only, no personal data. Keep /actuator off any public route.
                 .requestMatchers("/actuator/health/**", "/actuator/prometheus")
                 .permitAll()
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+                .permitAll()
                 .anyRequest()
                 .authenticated())
         .oauth2ResourceServer(server -> server.jwt(_ -> {}))
