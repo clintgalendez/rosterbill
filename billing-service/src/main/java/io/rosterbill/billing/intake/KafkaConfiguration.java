@@ -45,7 +45,7 @@ class KafkaConfiguration {
     return TopicBuilder.name(DEAD_LETTER_TOPIC).partitions(PARTITIONS).build();
   }
 
-  /** Refuses events with a missing or null field, which would otherwise be read as 0 or null. */
+  /** Refuses events with a missing or null field, whatever the mapper for the API allows. */
   @Bean
   RecordMessageConverter jsonMessages(JsonMapper json) {
     return new StringJacksonJsonMessageConverter(

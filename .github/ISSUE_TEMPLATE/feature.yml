@@ -1,0 +1,21 @@
+name: Feature
+description: A change in what the project does
+body:
+  - type: textarea
+    attributes:
+      label: Context
+      description: Who needs this, and what is the problem today?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Scope
+      description: What is included, and what is not?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Acceptance criteria
+      value: "- [ ] "
+    validations:
+      required: true
