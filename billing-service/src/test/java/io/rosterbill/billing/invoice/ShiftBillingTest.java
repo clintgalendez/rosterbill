@@ -85,8 +85,11 @@ class ShiftBillingTest {
   }
 
   private void issue(UUID client, LocalDate period) {
-    transaction.executeWithoutResult(
-        _ -> invoices.lockByClientIdAndPeriod(client, period).orElseThrow().issue(Instant.now()));
+    transaction.executeWithoutResult(_ ->
+        invoices
+            .lockByClientIdAndPeriod(client, period)
+            .orElseThrow()
+            .issue("Client", Instant.now()));
   }
 
   private List<String> linesPerMonth(UUID client) {

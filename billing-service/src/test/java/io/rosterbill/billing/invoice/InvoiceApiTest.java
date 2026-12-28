@@ -62,6 +62,27 @@ class InvoiceApiTest {
   }
 
   @Test
+  void renamingAClientChangesDraftsButNotIssuedInvoices() {
+    UUID client = data.client();
+    bill(client);
+    String uri = "/api/invoices/" + onlyInvoiceOf(client);
+    JsonNode issued = body(send(HttpMethod.POST, uri + "/issue", null));
+    // March is closed, so this opens a draft for April.
+    bill(client);
+
+    assertThat(send(HttpMethod.PUT, "/api/rate-cards/" + client, rates("USD", "12.00")))
+        .hasStatusOk();
+
+    assertThat(body(send(HttpMethod.GET, uri, null))).isEqualTo(issued);
+    assertThat(
+            body(send(HttpMethod.GET, "/api/invoices?clientId=" + client, null))
+                .get("items")
+                .valueStream()
+                .map(i -> i.get("month").asString() + " " + i.get("clientName").asString()))
+        .containsExactly("2026-04 Client", "2026-03 Client " + client);
+  }
+
+  @Test
   void anInvoiceWithoutShiftsCannotBeIssued() {
     UUID client = data.client();
     data.inTransaction(

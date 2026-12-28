@@ -27,15 +27,18 @@ public class Invoice {
   private InvoiceStatus status;
 
   private @Nullable Instant issuedAt;
+  private @Nullable String clientName;
 
   protected Invoice() {}
 
-  public void issue(Instant at) {
+  /** Fixes the client's name along with the lines, so nothing on the invoice can change later. */
+  public void issue(String clientName, Instant at) {
     if (status != InvoiceStatus.DRAFT) {
       throw new ConflictException("This invoice has already been issued");
     }
     this.status = InvoiceStatus.ISSUED;
     this.issuedAt = at;
+    this.clientName = clientName;
   }
 
   boolean isDraft() {
@@ -64,5 +67,10 @@ public class Invoice {
 
   public @Nullable Instant getIssuedAt() {
     return issuedAt;
+  }
+
+  /** The name the invoice was issued under, or null for a draft. */
+  public @Nullable String getClientName() {
+    return clientName;
   }
 }
