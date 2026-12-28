@@ -16,6 +16,7 @@ import org.springframework.kafka.support.converter.StringJacksonJsonMessageConve
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.util.backoff.ExponentialBackOff;
 import org.springframework.util.backoff.FixedBackOff;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
@@ -35,9 +36,14 @@ class KafkaConfiguration {
     return TopicBuilder.name(DEAD_LETTER_TOPIC).partitions(PARTITIONS).build();
   }
 
+  /** Refuses events with a missing or null field, which would otherwise be read as 0 or null. */
   @Bean
   RecordMessageConverter jsonMessages(JsonMapper json) {
-    return new StringJacksonJsonMessageConverter(json);
+    return new StringJacksonJsonMessageConverter(
+        json.rebuild()
+            .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
+            .build());
   }
 
   /**

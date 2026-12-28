@@ -1,7 +1,5 @@
 package io.rosterbill.billing.intake;
 
-import static java.util.Objects.requireNonNull;
-
 import io.rosterbill.billing.invoice.WorkedMinutes;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -19,13 +17,4 @@ record ShiftApproved(
     WorkedMinutes workedMinutes) {
 
   static final String TOPIC = "shift-approved";
-
-  ShiftApproved {
-    requireNonNull(eventId, "eventId");
-    requireNonNull(shiftId, "shiftId");
-    requireNonNull(clientId, "clientId");
-    requireNonNull(staffName, "staffName");
-    requireNonNull(workDate, "workDate");
-    requireNonNull(workedMinutes, "workedMinutes");
-  }
 }

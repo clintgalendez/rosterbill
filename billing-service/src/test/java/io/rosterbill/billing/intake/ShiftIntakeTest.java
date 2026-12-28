@@ -69,14 +69,19 @@ class ShiftIntakeTest {
     UUID client = data.client();
     ObjectNode broken = eventFor(client);
     broken.remove(missing);
+    // Read leniently, a missing number would become 0 and those minutes would never be billed.
+    ObjectNode partial = eventFor(client);
+    ((ObjectNode) partial.get("workedMinutes")).remove("regularNight");
     ObjectNode good = eventFor(client);
 
     publish(client, broken.toString());
+    publish(client, partial.toString());
     publish(client, "not json");
     publish(good);
 
     awaitLine(good);
-    assertThat(deadLetters(client)).containsExactly(broken.toString(), "not json");
+    assertThat(deadLetters(client))
+        .containsExactly(broken.toString(), partial.toString(), "not json");
   }
 
   @Test
