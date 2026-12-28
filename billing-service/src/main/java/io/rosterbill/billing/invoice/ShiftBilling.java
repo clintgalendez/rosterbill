@@ -5,6 +5,7 @@ import io.rosterbill.billing.ratecard.RateCardRepository;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,12 +15,17 @@ public class ShiftBilling {
   private final RateCardRepository rateCards;
   private final InvoiceRepository invoices;
   private final InvoiceLineRepository lines;
+  private final ApplicationEventPublisher events;
 
   ShiftBilling(
-      RateCardRepository rateCards, InvoiceRepository invoices, InvoiceLineRepository lines) {
+      RateCardRepository rateCards,
+      InvoiceRepository invoices,
+      InvoiceLineRepository lines,
+      ApplicationEventPublisher events) {
     this.rateCards = rateCards;
     this.invoices = invoices;
     this.lines = lines;
+    this.events = events;
   }
 
   /**
@@ -39,6 +45,7 @@ public class ShiftBilling {
         rateCards.findById(clientId).orElseThrow(() -> new MissingRateCardException(clientId));
     Invoice invoice = openInvoice(rates, YearMonth.from(workDate));
     lines.save(new InvoiceLine(invoice, shiftId, staffName, workDate, worked, rates.price(worked)));
+    events.publishEvent(new ShiftBilled(clientId, YearMonth.from(invoice.getPeriod())));
     return true;
   }
 
