@@ -7,6 +7,13 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/billing}
     username: ${DATABASE_USER:billing}
     password: ${DATABASE_PASSWORD:}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # The cache is optional, so do not wait long for it.
+      connect-timeout: 500ms
+      timeout: 500ms
   jpa:
     open-in-view: false
     hibernate:
