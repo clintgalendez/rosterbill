@@ -3,3 +3,11 @@ server:
 spring:
   application:
     name: timesheet-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/timesheet}
+    username: ${DATABASE_USER:timesheet}
+    password: ${DATABASE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate

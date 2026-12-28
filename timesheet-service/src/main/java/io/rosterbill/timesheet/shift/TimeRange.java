@@ -1,9 +1,11 @@
 package io.rosterbill.timesheet.shift;
 
+import jakarta.persistence.Embeddable;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 /** A non-empty span of time, start inclusive and end exclusive, in whole minutes. */
+@Embeddable
 public record TimeRange(Instant start, Instant end) {
 
   public TimeRange {
