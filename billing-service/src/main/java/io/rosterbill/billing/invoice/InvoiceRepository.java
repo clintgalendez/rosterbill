@@ -38,7 +38,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
   @Query(
       """
       select new io.rosterbill.billing.invoice.InvoiceSummary(
-          i, r.clientName, coalesce(sum(l.amount), 0), count(l))
+          i, coalesce(i.clientName, r.clientName), coalesce(sum(l.amount), 0), count(l))
       from Invoice i
       join RateCard r on r.clientId = i.clientId
       left join InvoiceLine l on l.invoice = i
@@ -52,7 +52,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
   @Query(
       """
       select new io.rosterbill.billing.invoice.InvoiceSummary(
-          i, r.clientName, coalesce(sum(l.amount), 0), count(l))
+          i, coalesce(i.clientName, r.clientName), coalesce(sum(l.amount), 0), count(l))
       from Invoice i
       join RateCard r on r.clientId = i.clientId
       left join InvoiceLine l on l.invoice = i

@@ -1,5 +1,7 @@
 package io.rosterbill.billing.invoice;
 
+import io.rosterbill.billing.ratecard.RateCard;
+import io.rosterbill.billing.ratecard.RateCardRepository;
 import io.rosterbill.billing.web.ConflictException;
 import io.rosterbill.billing.web.NotFoundException;
 import java.math.BigDecimal;
@@ -16,11 +18,17 @@ class InvoiceService {
 
   private final InvoiceRepository invoices;
   private final InvoiceLineRepository lines;
+  private final RateCardRepository rateCards;
   private final Clock clock;
 
-  InvoiceService(InvoiceRepository invoices, InvoiceLineRepository lines, Clock clock) {
+  InvoiceService(
+      InvoiceRepository invoices,
+      InvoiceLineRepository lines,
+      RateCardRepository rateCards,
+      Clock clock) {
     this.invoices = invoices;
     this.lines = lines;
+    this.rateCards = rateCards;
     this.clock = clock;
   }
 
@@ -39,7 +47,8 @@ class InvoiceService {
     if (!lines.existsByInvoiceId(id)) {
       throw new ConflictException("An invoice without any shifts cannot be issued");
     }
-    invoice.issue(clock.instant());
+    RateCard client = rateCards.findById(invoice.getClientId()).orElseThrow();
+    invoice.issue(client.getClientName(), clock.instant());
     return get(id);
   }
 
