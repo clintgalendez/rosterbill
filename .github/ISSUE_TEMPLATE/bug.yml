@@ -1,0 +1,22 @@
+name: Bug
+description: Something does not work as it should
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: Include the request and the response or log lines. Remove any personal data.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Version or commit
