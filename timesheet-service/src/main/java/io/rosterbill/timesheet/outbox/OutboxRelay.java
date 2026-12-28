@@ -1,12 +1,19 @@
 package io.rosterbill.timesheet.outbox;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -29,10 +36,22 @@ class OutboxRelay {
   private final TransactionTemplate transaction;
 
   OutboxRelay(
-      JdbcClient jdbc, KafkaTemplate<String, String> kafka, TransactionTemplate transaction) {
+      JdbcClient jdbc,
+      KafkaTemplate<String, String> kafka,
+      TransactionTemplate transaction,
+      MeterRegistry meters) {
     this.jdbc = jdbc;
     this.kafka = kafka;
     this.transaction = transaction;
+    Gauge.builder("rosterbill.outbox.pending", this::countPending)
+        .description("Events recorded but not yet accepted by Kafka")
+        .register(meters);
+  }
+
+  private int countPending() {
+    return jdbc.sql("SELECT count(*) FROM outbox_event WHERE published_at IS NULL")
+        .query(Integer.class)
+        .single();
   }
 
   @Scheduled(fixedDelayString = "${rosterbill.outbox.poll-interval}")
@@ -77,27 +96,53 @@ class OutboxRelay {
 
   /** Returns the events that Kafka confirmed. The rest stay pending for the next poll. */
   private List<UUID> send(List<Event> events) {
-    List<UUID> accepted = new ArrayList<>(events.size());
-    List<CompletableFuture<UUID>> sending = new ArrayList<>(events.size());
-    try {
-      for (Event event : events) {
-        sending.add(
-            kafka
-                .send(event.topic(), event.messageKey(), event.payload())
-                .thenApply(_ -> event.id()));
-      }
-    } catch (KafkaException e) {
-      log.warn("Kafka is unavailable, will retry: {}", e.getMessage());
-    }
-    for (CompletableFuture<UUID> sent : sending) {
-      try {
-        accepted.add(sent.join());
-      } catch (CompletionException e) {
-        log.warn("Kafka did not accept an event, will retry: {}", e.getMessage());
+    Map<UUID, CompletableFuture<?>> sending = new LinkedHashMap<>();
+    for (Event event : events) {
+      CompletableFuture<?> result = startSending(event);
+      sending.put(event.id(), result);
+      if (result.isCompletedExceptionally()) {
+        // Kafka is probably away, and each further attempt could block just as long.
+        break;
       }
     }
+
+    List<UUID> accepted = new ArrayList<>(sending.size());
+    sending.forEach((eventId, result) -> {
+      try (var _ = MDC.putCloseable("eventId", eventId.toString())) {
+        if (isAccepted(result)) {
+          accepted.add(eventId);
+        }
+      }
+    });
     return accepted;
   }
 
-  private record Event(UUID id, String topic, String messageKey, String payload) {}
+  private CompletableFuture<?> startSending(Event event) {
+    try {
+      return kafka.send(event.toRecord());
+    } catch (KafkaException e) {
+      return CompletableFuture.failedFuture(e);
+    }
+  }
+
+  private static boolean isAccepted(CompletableFuture<?> result) {
+    try {
+      result.join();
+      log.info("Published event");
+      return true;
+    } catch (CompletionException e) {
+      log.warn("Kafka did not accept an event, will retry: {}", e.getMessage());
+      return false;
+    }
+  }
+
+  private record Event(UUID id, String topic, String messageKey, String payload) {
+
+    /** The header lets a consumer log the event ID even if it cannot read the payload. */
+    ProducerRecord<String, String> toRecord() {
+      var message = new ProducerRecord<>(topic, messageKey, payload);
+      message.headers().add("eventId", id.toString().getBytes(StandardCharsets.UTF_8));
+      return message;
+    }
+  }
 }

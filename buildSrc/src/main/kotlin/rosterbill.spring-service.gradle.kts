@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
@@ -35,6 +36,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // A test that hangs should fail rather than hold up the build.
+    timeout = Duration.ofMinutes(4)
     // Both services test against the event examples stored here.
     inputs.dir(rootDir.resolve("contracts")).withPathSensitivity(PathSensitivity.RELATIVE)
     // Mockito attaches its agent at runtime, which newer JDKs warn about unless it is allowed.

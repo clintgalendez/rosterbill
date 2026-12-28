@@ -3,10 +3,12 @@ package io.rosterbill.billing.intake;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.rosterbill.billing.IntegrationTest;
 import io.rosterbill.billing.TestData;
 import io.rosterbill.billing.invoice.InvoiceLine;
 import io.rosterbill.billing.invoice.InvoiceLineRepository;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -15,16 +17,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class ShiftIntakeTest {
 
   @Autowired private KafkaTemplate<Object, Object> kafka;
@@ -32,6 +39,7 @@ class ShiftIntakeTest {
   @Autowired private InvoiceLineRepository lines;
   @Autowired private TestData data;
   @Autowired private JsonMapper json;
+  @Autowired private MeterRegistry meters;
 
   @Test
   void anEventInTheSharedFormatBecomesAPricedLine() {
@@ -48,6 +56,7 @@ class ShiftIntakeTest {
 
   @Test
   void deliveringAnEventTwiceBillsItOnce() {
+    double duplicatesBefore = count("duplicate");
     UUID client = data.client();
     ObjectNode event = eventFor(client);
     ObjectNode later = eventFor(client);
@@ -61,6 +70,7 @@ class ShiftIntakeTest {
     assertThat(lines.findAll().stream().filter(l -> l.getShiftId().equals(shiftId(event))))
         .hasSize(1);
     assertThat(deadLetters(client)).isEmpty();
+    assertThat(count("duplicate")).isEqualTo(duplicatesBefore + 1);
   }
 
   @ParameterizedTest
@@ -85,7 +95,8 @@ class ShiftIntakeTest {
   }
 
   @Test
-  void aShiftForAClientWithoutARateCardIsSetAside() {
+  void aShiftForAClientWithoutARateCardIsSetAside(CapturedOutput logs) {
+    double before = count("dead-lettered");
     UUID unknownClient = UUID.randomUUID();
     ObjectNode event = eventFor(unknownClient);
 
@@ -93,6 +104,9 @@ class ShiftIntakeTest {
 
     await().atMost(Duration.ofSeconds(15)).until(() -> !deadLetters(unknownClient).isEmpty());
     assertThat(deadLetters(unknownClient)).containsExactly(event.toString());
+    assertThat(count("dead-lettered")).isEqualTo(before + 1);
+    assertThat(logs)
+        .containsPattern("\\[" + event.get("eventId").asString() + "].*Moved an event to");
   }
 
   private ObjectNode eventFor(UUID client) {
@@ -108,7 +122,17 @@ class ShiftIntakeTest {
   }
 
   private void publish(ObjectNode event) {
-    publish(UUID.fromString(event.get("clientId").asString()), event.toString());
+    var message =
+        new ProducerRecord<Object, Object>(
+            ShiftApproved.TOPIC, event.get("clientId").asString(), event.toString());
+    message
+        .headers()
+        .add("eventId", event.get("eventId").asString().getBytes(StandardCharsets.UTF_8));
+    kafka.send(message).join();
+  }
+
+  private double count(String outcome) {
+    return meters.get("rosterbill.intake.events").tag("outcome", outcome).counter().count();
   }
 
   private void publish(UUID client, String payload) {

@@ -36,7 +36,8 @@ class SecurityConfiguration {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(requests ->
             requests
-                .requestMatchers("/actuator/health/**")
+                // Counts only, no personal data. Keep /actuator off any public route.
+                .requestMatchers("/actuator/health/**", "/actuator/prometheus")
                 .permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/token")
                 .permitAll()

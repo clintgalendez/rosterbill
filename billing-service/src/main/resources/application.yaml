@@ -1,3 +1,20 @@
+logging:
+  include-application-name: false
+  pattern:
+    # Only used for plain-text logs. Set LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs for JSON.
+    correlation: "[%X{eventId:-}] "
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
 server:
   port: ${PORT:8082}
 spring:
@@ -7,6 +24,13 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/billing}
     username: ${DATABASE_USER:billing}
     password: ${DATABASE_PASSWORD:}
+    hikari:
+      # Short enough for a readiness probe to notice a lost database.
+      connection-timeout: 2000
+      validation-timeout: 1000
+      data-source-properties:
+        # Seconds. Without this, a query to a database that stops answering waits for ever.
+        socketTimeout: 10
   data:
     redis:
       host: ${REDIS_HOST:localhost}
