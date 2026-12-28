@@ -2,6 +2,7 @@ name: rosterbill
 
 x-service: &service
   restart: unless-stopped
+  mem_limit: 768m
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
