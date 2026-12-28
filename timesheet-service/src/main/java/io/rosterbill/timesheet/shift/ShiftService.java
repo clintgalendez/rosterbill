@@ -71,7 +71,8 @@ class ShiftService {
     Instant now = clock.instant();
     shift.approve(supervisor(supervisorId), now);
     ShiftApproved event = ShiftApproved.of(shift, now);
-    // Keyed by client, so one client's shifts are billed in order and never in parallel.
+    // Keyed by client, so consumers do not work on one client's invoice in parallel. Events can
+    // still arrive out of order, because relay instances do not wait for each other.
     outbox.add(event.eventId(), ShiftApproved.TOPIC, event.clientId().toString(), event);
     return ShiftResponse.of(shift);
   }
