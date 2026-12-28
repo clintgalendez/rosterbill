@@ -3,6 +3,21 @@ server:
 spring:
   application:
     name: billing-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/billing}
+    username: ${DATABASE_USER:billing}
+    password: ${DATABASE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: billing-service
+      auto-offset-reset: earliest
+    listener:
+      concurrency: 3
   mvc:
     problemdetails:
       enabled: true
@@ -10,3 +25,5 @@ rosterbill:
   jwt:
     # Shared with timesheet-service, which issues the tokens verified here.
     secret: ${JWT_SECRET:}
+  intake:
+    retry-interval: 1s
