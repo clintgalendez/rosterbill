@@ -13,6 +13,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -22,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class ShiftService {
 
+  private static final Logger log = LoggerFactory.getLogger(ShiftService.class);
   private static final Sort NEWEST_FIRST = Sort.by(DESC, "time.start", "id");
 
   private final ShiftRepository shifts;
@@ -74,6 +78,9 @@ class ShiftService {
     // Keyed by client, so consumers do not work on one client's invoice in parallel. Events can
     // still arrive out of order, because relay instances do not wait for each other.
     outbox.add(event.eventId(), ShiftApproved.TOPIC, event.clientId().toString(), event);
+    try (var _ = MDC.putCloseable("eventId", event.eventId().toString())) {
+      log.info("Shift {} approved by {}", shiftId, supervisorId);
+    }
     return ShiftResponse.of(shift);
   }
 

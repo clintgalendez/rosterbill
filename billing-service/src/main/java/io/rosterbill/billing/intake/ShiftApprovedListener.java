@@ -12,9 +12,11 @@ class ShiftApprovedListener {
   private static final Logger log = LoggerFactory.getLogger(ShiftApprovedListener.class);
 
   private final ShiftBilling billing;
+  private final IntakeMetrics metrics;
 
-  ShiftApprovedListener(ShiftBilling billing) {
+  ShiftApprovedListener(ShiftBilling billing, IntakeMetrics metrics) {
     this.billing = billing;
+    this.metrics = metrics;
   }
 
   @KafkaListener(topics = ShiftApproved.TOPIC)
@@ -26,7 +28,12 @@ class ShiftApprovedListener {
             event.staffName(),
             event.workDate(),
             event.workedMinutes());
-    log.info(
-        billed ? "Billed shift {}" : "Ignored shift {}, which is already billed", event.shiftId());
+    if (billed) {
+      metrics.billed();
+      log.info("Billed shift {}", event.shiftId());
+    } else {
+      metrics.duplicate();
+      log.info("Ignored shift {}, which is already billed", event.shiftId());
+    }
   }
 }

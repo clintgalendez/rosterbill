@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.rosterbill.timesheet.IntegrationTest;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -16,7 +17,10 @@ import java.util.concurrent.Future;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -24,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class OutboxRelayTest {
 
   @Autowired private Outbox outbox;
@@ -32,6 +37,7 @@ class OutboxRelayTest {
   @Autowired private TransactionTemplate transaction;
   @Autowired private ConsumerFactory<String, String> consumers;
   @Autowired private KafkaContainer kafka;
+  @Autowired private MeterRegistry meters;
 
   @Test
   void refusesToRecordAnEventOutsideATransaction() {
@@ -64,15 +70,16 @@ class OutboxRelayTest {
   }
 
   @Test
-  void eventsWaitWhileKafkaIsDownAndGoOutWhenItReturns() {
+  void eventsWaitWhileKafkaIsDownAndGoOutWhenItReturns(CapturedOutput logs) {
     String topic = "relay-" + UUID.randomUUID();
+    UUID eventId = UUID.randomUUID();
     var docker = kafka.getDockerClient();
     docker.pauseContainerCmd(kafka.getContainerId()).exec();
     try {
-      transaction.executeWithoutResult(
-          _ -> outbox.add(UUID.randomUUID(), topic, "key", Map.of("n", 1)));
+      transaction.executeWithoutResult(_ -> outbox.add(eventId, topic, "key", Map.of("n", 1)));
       relay.publishPending();
       assertThat(pending(topic)).isEqualTo(1);
+      assertThat(backlog()).isPositive();
     } finally {
       docker.unpauseContainerCmd(kafka.getContainerId()).exec();
     }
@@ -80,6 +87,8 @@ class OutboxRelayTest {
     await().atMost(Duration.ofSeconds(30)).until(() -> pending(topic) == 0);
 
     assertThat(read(topic, 1)).isNotEmpty();
+    await().atMost(Duration.ofSeconds(10)).until(() -> backlog() == 0);
+    assertThat(logs).containsPattern("\\[" + eventId + "].*Published event");
   }
 
   @Test
@@ -107,6 +116,10 @@ class OutboxRelayTest {
                 .formatted(publishedAt))
         .param(topic)
         .update();
+  }
+
+  private double backlog() {
+    return meters.get("rosterbill.outbox.pending").gauge().value();
   }
 
   private int pending(String topic) {

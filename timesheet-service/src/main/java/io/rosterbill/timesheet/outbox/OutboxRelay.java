@@ -1,12 +1,17 @@
 package io.rosterbill.timesheet.outbox;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -29,10 +34,22 @@ class OutboxRelay {
   private final TransactionTemplate transaction;
 
   OutboxRelay(
-      JdbcClient jdbc, KafkaTemplate<String, String> kafka, TransactionTemplate transaction) {
+      JdbcClient jdbc,
+      KafkaTemplate<String, String> kafka,
+      TransactionTemplate transaction,
+      MeterRegistry meters) {
     this.jdbc = jdbc;
     this.kafka = kafka;
     this.transaction = transaction;
+    Gauge.builder("rosterbill.outbox.pending", this::countPending)
+        .description("Events recorded but not yet accepted by Kafka")
+        .register(meters);
+  }
+
+  private int countPending() {
+    return jdbc.sql("SELECT count(*) FROM outbox_event WHERE published_at IS NULL")
+        .query(Integer.class)
+        .single();
   }
 
   @Scheduled(fixedDelayString = "${rosterbill.outbox.poll-interval}")
@@ -81,17 +98,18 @@ class OutboxRelay {
     List<CompletableFuture<UUID>> sending = new ArrayList<>(events.size());
     try {
       for (Event event : events) {
-        sending.add(
-            kafka
-                .send(event.topic(), event.messageKey(), event.payload())
-                .thenApply(_ -> event.id()));
+        sending.add(kafka.send(event.toRecord()).thenApply(_ -> event.id()));
       }
     } catch (KafkaException e) {
       log.warn("Kafka is unavailable, will retry: {}", e.getMessage());
     }
     for (CompletableFuture<UUID> sent : sending) {
       try {
-        accepted.add(sent.join());
+        UUID eventId = sent.join();
+        accepted.add(eventId);
+        try (var _ = MDC.putCloseable("eventId", eventId.toString())) {
+          log.info("Published event");
+        }
       } catch (CompletionException e) {
         log.warn("Kafka did not accept an event, will retry: {}", e.getMessage());
       }
@@ -99,5 +117,13 @@ class OutboxRelay {
     return accepted;
   }
 
-  private record Event(UUID id, String topic, String messageKey, String payload) {}
+  private record Event(UUID id, String topic, String messageKey, String payload) {
+
+    /** The header lets a consumer log the event ID even if it cannot read the payload. */
+    ProducerRecord<String, String> toRecord() {
+      var message = new ProducerRecord<>(topic, messageKey, payload);
+      message.headers().add("eventId", id.toString().getBytes(StandardCharsets.UTF_8));
+      return message;
+    }
+  }
 }
