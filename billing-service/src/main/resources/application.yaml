@@ -3,3 +3,10 @@ server:
 spring:
   application:
     name: billing-service
+  mvc:
+    problemdetails:
+      enabled: true
+rosterbill:
+  jwt:
+    # Shared with timesheet-service, which issues the tokens verified here.
+    secret: ${JWT_SECRET:}

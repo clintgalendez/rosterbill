@@ -11,3 +11,11 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
+rosterbill:
+  jwt:
+    # Shared with billing-service, which verifies the tokens issued here.
+    secret: ${JWT_SECRET:}
+    lifetime: 1h
