@@ -99,6 +99,27 @@ class InvoiceApiTest {
   }
 
   @Test
+  void theTotalMatchesTheLinesWhileShiftsArrive() throws Exception {
+    UUID client = data.client();
+    bill(client);
+    String invoice = onlyInvoiceOf(client);
+
+    try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+      Future<?> arriving =
+          pool.submit(() -> {
+            for (int i = 0; i < 200; i++) {
+              bill(client);
+            }
+          });
+      while (!arriving.isDone()) {
+        JsonNode detail = body(send(HttpMethod.GET, "/api/invoices/" + invoice, null));
+        assertThat(detail.at("/invoice/shifts").asInt()).isEqualTo(detail.get("lines").size());
+      }
+      arriving.get();
+    }
+  }
+
+  @Test
   void readingAnInvoiceTakesTheSameQueriesHoweverLongItIs() {
     UUID small = data.client();
     bill(small);

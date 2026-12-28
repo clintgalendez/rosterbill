@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -23,7 +24,8 @@ class InvoiceService {
     this.clock = clock;
   }
 
-  @Transactional(readOnly = true)
+  /** Both queries see one snapshot, so the total always matches the lines. */
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   InvoiceDetail get(UUID id) {
     InvoiceSummary summary = invoices.summariseById(id).orElseThrow(InvoiceService::notFound);
     return new InvoiceDetail(
