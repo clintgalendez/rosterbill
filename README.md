@@ -132,9 +132,10 @@ id=$(curl -s 'localhost:8081/api/shifts?status=SUBMITTED&limit=100' \
 curl -s -X POST "localhost:8081/api/shifts/$id/approve" -H "Authorization: Bearer $theo" | jq
 ```
 
-A moment later it is on a draft invoice, which Priya can see:
+Billing picks it up within a second, and Priya can then see it on a draft invoice:
 
 ```sh
+sleep 1
 priya=$(token priya)
 curl -s 'localhost:8082/api/invoices?status=DRAFT' -H "Authorization: Bearer $priya" | jq
 ```
