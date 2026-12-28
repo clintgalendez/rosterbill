@@ -22,7 +22,7 @@ class TokenVerificationTest {
   @Test
   void healthIsOpenAndEverythingElseNeedsAToken() {
     assertThat(mvc.get().uri("/actuator/health")).hasStatusOk();
-    assertThat(mvc.get().uri("/test/billing-only")).hasStatus(HttpStatus.UNAUTHORIZED);
+    assertThat(mvc.get().uri("/api/invoices")).hasStatus(HttpStatus.UNAUTHORIZED);
   }
 
   @Test
@@ -46,6 +46,6 @@ class TokenVerificationTest {
   }
 
   private MvcTestResult probe(String authorization) {
-    return mvc.get().uri("/test/billing-only").header("Authorization", authorization).exchange();
+    return mvc.get().uri("/api/invoices").header("Authorization", authorization).exchange();
   }
 }
