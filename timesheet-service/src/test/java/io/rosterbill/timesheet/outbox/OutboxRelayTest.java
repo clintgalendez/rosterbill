@@ -80,6 +80,9 @@ class OutboxRelayTest {
       relay.publishPending();
       assertThat(pending(topic)).isEqualTo(1);
       assertThat(backlog()).isPositive();
+      await()
+          .atMost(Duration.ofSeconds(10))
+          .untilAsserted(() -> assertThat(logs).containsPattern("\\[" + eventId + "].*will retry"));
     } finally {
       docker.unpauseContainerCmd(kafka.getContainerId()).exec();
     }

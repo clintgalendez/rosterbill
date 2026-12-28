@@ -4,7 +4,9 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -94,27 +96,44 @@ class OutboxRelay {
 
   /** Returns the events that Kafka confirmed. The rest stay pending for the next poll. */
   private List<UUID> send(List<Event> events) {
-    List<UUID> accepted = new ArrayList<>(events.size());
-    List<CompletableFuture<UUID>> sending = new ArrayList<>(events.size());
-    try {
-      for (Event event : events) {
-        sending.add(kafka.send(event.toRecord()).thenApply(_ -> event.id()));
+    Map<UUID, CompletableFuture<?>> sending = new LinkedHashMap<>();
+    for (Event event : events) {
+      CompletableFuture<?> result = startSending(event);
+      sending.put(event.id(), result);
+      if (result.isCompletedExceptionally()) {
+        // Kafka is probably away, and each further attempt could block just as long.
+        break;
       }
-    } catch (KafkaException e) {
-      log.warn("Kafka is unavailable, will retry: {}", e.getMessage());
     }
-    for (CompletableFuture<UUID> sent : sending) {
-      try {
-        UUID eventId = sent.join();
-        accepted.add(eventId);
-        try (var _ = MDC.putCloseable("eventId", eventId.toString())) {
-          log.info("Published event");
+
+    List<UUID> accepted = new ArrayList<>(sending.size());
+    sending.forEach((eventId, result) -> {
+      try (var _ = MDC.putCloseable("eventId", eventId.toString())) {
+        if (isAccepted(result)) {
+          accepted.add(eventId);
         }
-      } catch (CompletionException e) {
-        log.warn("Kafka did not accept an event, will retry: {}", e.getMessage());
       }
-    }
+    });
     return accepted;
+  }
+
+  private CompletableFuture<?> startSending(Event event) {
+    try {
+      return kafka.send(event.toRecord());
+    } catch (KafkaException e) {
+      return CompletableFuture.failedFuture(e);
+    }
+  }
+
+  private static boolean isAccepted(CompletableFuture<?> result) {
+    try {
+      result.join();
+      log.info("Published event");
+      return true;
+    } catch (CompletionException e) {
+      log.warn("Kafka did not accept an event, will retry: {}", e.getMessage());
+      return false;
+    }
   }
 
   private record Event(UUID id, String topic, String messageKey, String payload) {
