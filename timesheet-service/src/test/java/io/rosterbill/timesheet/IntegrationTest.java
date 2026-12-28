@@ -14,7 +14,16 @@ import org.springframework.context.annotation.Import;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "rosterbill.jwt.secret=test-secret-test-secret-test-secret")
+@SpringBootTest(
+    properties = {
+      "rosterbill.jwt.secret=test-secret-test-secret-test-secret",
+      "rosterbill.outbox.poll-interval=100ms",
+      "spring.kafka.consumer.auto-offset-reset=earliest",
+      // Fail fast, so that the test with Kafka down does not wait for production timeouts.
+      "spring.kafka.producer.properties[max.block.ms]=1000",
+      "spring.kafka.producer.properties[request.timeout.ms]=1000",
+      "spring.kafka.producer.properties[delivery.timeout.ms]=1500"
+    })
 @AutoConfigureMockMvc
 @Import({ContainersConfiguration.class, TestData.class})
 public @interface IntegrationTest {}

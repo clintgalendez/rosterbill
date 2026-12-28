@@ -2,12 +2,14 @@ package io.rosterbill.timesheet.shift;
 
 import static org.springframework.data.domain.Sort.Direction.DESC;
 
+import io.rosterbill.timesheet.outbox.Outbox;
 import io.rosterbill.timesheet.staff.Assignment;
 import io.rosterbill.timesheet.staff.AssignmentRepository;
 import io.rosterbill.timesheet.staff.Staff;
 import io.rosterbill.timesheet.staff.StaffRepository;
 import io.rosterbill.timesheet.web.NotFoundException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -25,16 +27,19 @@ class ShiftService {
   private final ShiftRepository shifts;
   private final AssignmentRepository assignments;
   private final StaffRepository staff;
+  private final Outbox outbox;
   private final Clock clock;
 
   ShiftService(
       ShiftRepository shifts,
       AssignmentRepository assignments,
       StaffRepository staff,
+      Outbox outbox,
       Clock clock) {
     this.shifts = shifts;
     this.assignments = assignments;
     this.staff = staff;
+    this.outbox = outbox;
     this.clock = clock;
   }
 
@@ -63,7 +68,11 @@ class ShiftService {
   @Transactional
   ShiftResponse approve(UUID supervisorId, UUID shiftId) {
     Shift shift = supervised(supervisorId, shiftId);
-    shift.approve(supervisor(supervisorId), clock.instant());
+    Instant now = clock.instant();
+    shift.approve(supervisor(supervisorId), now);
+    ShiftApproved event = ShiftApproved.of(shift, now);
+    // Keyed by client, so one client's shifts are billed in order and never in parallel.
+    outbox.add(event.eventId(), ShiftApproved.TOPIC, event.clientId().toString(), event);
     return ShiftResponse.of(shift);
   }
 

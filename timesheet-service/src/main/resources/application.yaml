@@ -11,6 +11,14 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        # The relay holds a database transaction while it waits for Kafka, so give up quickly.
+        "[max.block.ms]": 5000
+        "[request.timeout.ms]": 5000
+        "[delivery.timeout.ms]": 10000
   mvc:
     problemdetails:
       enabled: true
@@ -19,3 +27,6 @@ rosterbill:
     # Shared with billing-service, which verifies the tokens issued here.
     secret: ${JWT_SECRET:}
     lifetime: 1h
+  outbox:
+    poll-interval: 500ms
+    cleanup-cron: "0 30 3 * * *"
