@@ -9,6 +9,7 @@ import io.rosterbill.timesheet.staff.Staff;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -57,15 +58,15 @@ class AuthenticationTest {
 
   @Test
   void requestsWithoutAUsableTokenAreRefused() {
-    String valid = tokens.issue("someone", Role.BILLING).getTokenValue();
+    String valid = tokens.issue(UUID.randomUUID().toString(), Role.EMPLOYEE).getTokenValue();
     Clock yesterday = Clock.offset(Clock.systemUTC(), Duration.ofDays(-1));
     String expired =
         new TokenIssuer(encoder, new JwtProperties("unused", Duration.ofHours(1)), yesterday)
-            .issue("someone", Role.BILLING)
+            .issue(UUID.randomUUID().toString(), Role.EMPLOYEE)
             .getTokenValue();
     String tampered = valid.substring(0, valid.lastIndexOf('.') + 1) + "AAAA";
 
-    assertThat(mvc.get().uri("/test/billing-only")).hasStatus(HttpStatus.UNAUTHORIZED);
+    assertThat(mvc.get().uri("/api/shifts")).hasStatus(HttpStatus.UNAUTHORIZED);
     assertThat(probe(expired)).hasStatus(HttpStatus.UNAUTHORIZED);
     assertThat(probe(tampered)).hasStatus(HttpStatus.UNAUTHORIZED);
     assertThat(probe(valid)).hasStatusOk();
@@ -73,7 +74,7 @@ class AuthenticationTest {
 
   @Test
   void theWrongRoleIsForbidden() {
-    assertThat(probe(tokens.issue("someone", Role.EMPLOYEE).getTokenValue()))
+    assertThat(probe(tokens.issue(UUID.randomUUID().toString(), Role.BILLING).getTokenValue()))
         .hasStatus(HttpStatus.FORBIDDEN);
   }
 
@@ -86,9 +87,6 @@ class AuthenticationTest {
   }
 
   private MvcTestResult probe(String token) {
-    return mvc.get()
-        .uri("/test/billing-only")
-        .header("Authorization", "Bearer " + token)
-        .exchange();
+    return mvc.get().uri("/api/shifts").header("Authorization", "Bearer " + token).exchange();
   }
 }
