@@ -1,0 +1,73 @@
+package io.rosterbill.billing.intake;
+
+import java.time.Duration;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.converter.RecordMessageConverter;
+import org.springframework.kafka.support.converter.StringJacksonJsonMessageConverter;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.util.backoff.ExponentialBackOff;
+import org.springframework.util.backoff.FixedBackOff;
+import tools.jackson.databind.json.JsonMapper;
+
+@Configuration(proxyBeanMethods = false)
+class KafkaConfiguration {
+
+  static final String DEAD_LETTER_TOPIC = ShiftApproved.TOPIC + "-dlt";
+  private static final int PARTITIONS = 3;
+
+  @Bean
+  NewTopic shiftApprovedTopic() {
+    return TopicBuilder.name(ShiftApproved.TOPIC).partitions(PARTITIONS).build();
+  }
+
+  /** Records keep their partition number, so this needs as many partitions as the source topic. */
+  @Bean
+  NewTopic deadLetterTopic() {
+    return TopicBuilder.name(DEAD_LETTER_TOPIC).partitions(PARTITIONS).build();
+  }
+
+  @Bean
+  RecordMessageConverter jsonMessages(JsonMapper json) {
+    return new StringJacksonJsonMessageConverter(json);
+  }
+
+  /**
+   * Malformed events go straight to the dead-letter topic, and other failures go there after two
+   * retries. While the database is away nothing could succeed, so those retries never give up:
+   * otherwise a short outage would empty the topic into the dead letters.
+   */
+  @Bean
+  DefaultErrorHandler errorHandler(
+      KafkaTemplate<Object, Object> kafka,
+      @Value("${rosterbill.intake.retry-interval}") Duration retryInterval) {
+    DefaultErrorHandler handler =
+        new DefaultErrorHandler(
+            new DeadLetterPublishingRecoverer(kafka),
+            new FixedBackOff(retryInterval.toMillis(), 2));
+    ExponentialBackOff untilDatabaseReturns = new ExponentialBackOff(retryInterval.toMillis(), 2);
+    untilDatabaseReturns.setMaxInterval(30_000);
+    handler.setBackOffFunction(
+        (_, failure) -> isDatabaseUnavailable(failure) ? untilDatabaseReturns : null);
+    return handler;
+  }
+
+  private static boolean isDatabaseUnavailable(Throwable failure) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause instanceof CannotCreateTransactionException
+          || cause instanceof DataAccessResourceFailureException
+          || cause instanceof TransientDataAccessException) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
