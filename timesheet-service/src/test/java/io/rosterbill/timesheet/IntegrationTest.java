@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(properties = "rosterbill.jwt.secret=test-secret-test-secret-test-secret")
 @AutoConfigureMockMvc
 @Import({ContainersConfiguration.class, TestData.class})
 public @interface IntegrationTest {}
