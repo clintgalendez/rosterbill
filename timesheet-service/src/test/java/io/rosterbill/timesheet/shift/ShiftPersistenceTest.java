@@ -15,9 +15,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @IntegrationTest
 class ShiftPersistenceTest {
@@ -26,6 +29,7 @@ class ShiftPersistenceTest {
 
   @Autowired private ShiftRepository shifts;
   @Autowired private TestData data;
+  @Autowired private JdbcClient jdbc;
 
   @Test
   void storesAndReloadsAShiftWithItsBreak() {
@@ -83,6 +87,25 @@ class ShiftPersistenceTest {
       assertThat(List.of(results.get(0).get(), results.get(1).get()))
           .containsExactlyInAnyOrder(true, false);
     }
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "break_starts_at = starts_at | shift_break_complete",
+        "break_ends_at = ends_at | shift_break_complete",
+        "break_starts_at = starts_at, break_ends_at = ends_at + interval '1 minute' | shift_break_within_shift",
+        "ends_at = starts_at + interval '17 hours' | shift_length",
+        "status = 'APPROVED' | shift_decision_recorded",
+      })
+  void theDatabaseRefusesInconsistentRows(String change, String constraint) {
+    Shift saved = shifts.save(shift(data.assignment(), TEN_PM, 8));
+
+    assertThatExceptionOfType(DataIntegrityViolationException.class)
+        .isThrownBy(() ->
+            jdbc.sql("UPDATE shift SET " + change + " WHERE id = ?").param(saved.getId()).update())
+        .withMessageContaining(constraint);
   }
 
   private static Shift shift(Assignment assignment, Instant start, int hours) {

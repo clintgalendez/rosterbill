@@ -50,10 +50,13 @@ CREATE TABLE shift (
     CONSTRAINT shift_length CHECK (
         ends_at > starts_at AND ends_at - starts_at <= interval '16 hours'
     ),
+    -- A check passes when it evaluates to null, so half a break has to be ruled out explicitly.
+    CONSTRAINT shift_break_complete CHECK (
+        (break_starts_at IS NULL) = (break_ends_at IS NULL)
+    ),
     CONSTRAINT shift_break_within_shift CHECK (
-        (break_starts_at IS NULL AND break_ends_at IS NULL)
-        OR (break_starts_at >= starts_at AND break_ends_at <= ends_at
-            AND break_ends_at > break_starts_at)
+        break_starts_at >= starts_at AND break_ends_at <= ends_at
+        AND break_ends_at > break_starts_at
     ),
     CONSTRAINT shift_decision_recorded CHECK (
         (status = 'SUBMITTED') = (decided_by IS NULL)
