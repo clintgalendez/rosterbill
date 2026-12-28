@@ -30,6 +30,8 @@ dependencies {
 }
 
 tasks.withType<JavaCompile>().configureEach {
+    // Otherwise a run that does both can compile a file while it is being rewritten.
+    mustRunAfter("spotlessApply")
     // "processing" only reports annotations that no annotation processor claims, such as Spring's.
     options.compilerArgs.addAll(listOf("-Xlint:all,-processing", "-Werror", "-parameters"))
 }

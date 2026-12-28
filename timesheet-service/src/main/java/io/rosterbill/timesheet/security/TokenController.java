@@ -3,6 +3,7 @@ package io.rosterbill.timesheet.security;
 import io.rosterbill.timesheet.staff.Role;
 import io.rosterbill.timesheet.staff.Staff;
 import io.rosterbill.timesheet.staff.StaffRepository;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
@@ -33,6 +34,7 @@ class TokenController {
   }
 
   @PostMapping("/api/auth/token")
+  @SecurityRequirements
   TokenResponse signIn(@Valid @RequestBody TokenRequest request) {
     Authentication signedIn =
         passwords.authenticate(

@@ -5,6 +5,7 @@ spring-boot = "4.2.1"
 
 [libraries]
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+springdoc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version = "3.3.1" }
 google-java-format = { module = "com.google.googlejavaformat:google-java-format", version.ref = "google-java-format" }
 
 # Gradle plugins used by the convention plugin in buildSrc.
