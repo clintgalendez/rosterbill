@@ -35,6 +35,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // Both services test against the event examples stored here.
+    inputs.dir(rootDir.resolve("contracts")).withPathSensitivity(PathSensitivity.RELATIVE)
     // Mockito attaches its agent at runtime, which newer JDKs warn about unless it is allowed.
     jvmArgs("-XX:+EnableDynamicAgentLoading")
     testLogging {

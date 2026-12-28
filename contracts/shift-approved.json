@@ -1,0 +1,14 @@
+{
+  "eventId": "0199a1b2-0000-7000-8000-000000000001",
+  "shiftId": "0199a1b2-0000-7000-8000-000000000002",
+  "clientId": "0199a1b2-0000-7000-8000-000000000003",
+  "staffName": "Mara Santos",
+  "workDate": "2026-03-02",
+  "workedMinutes": {
+    "regularDay": 60,
+    "regularNight": 420,
+    "overtimeDay": 60,
+    "overtimeNight": 0
+  },
+  "approvedAt": "2026-03-03T01:00:00Z"
+}
