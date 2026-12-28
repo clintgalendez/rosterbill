@@ -1,5 +1,6 @@
 package io.rosterbill.billing.invoice;
 
+import io.rosterbill.billing.web.ConflictException;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -31,7 +32,7 @@ public class Invoice {
 
   public void issue(Instant at) {
     if (status != InvoiceStatus.DRAFT) {
-      throw new IllegalStateException("Invoice " + id + " has already been issued");
+      throw new ConflictException("This invoice has already been issued");
     }
     this.status = InvoiceStatus.ISSUED;
     this.issuedAt = at;
