@@ -1,0 +1,16 @@
+# Single, throwaway copies of what a real environment would run as managed services.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rosterbill
+resources:
+  - ../../../postgres
+  - namespace.yaml
+  - postgres.yaml
+  - kafka.yaml
+  - redis.yaml
+secretGenerator:
+  - name: postgres
+    literals:
+      - POSTGRES_PASSWORD=local-postgres
+      - TIMESHEET_DATABASE_PASSWORD=local-timesheet
+      - BILLING_DATABASE_PASSWORD=local-billing

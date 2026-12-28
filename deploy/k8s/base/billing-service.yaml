@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: billing-service }
+  template:
+    metadata:
+      labels: { app: billing-service }
+    spec:
+      automountServiceAccountToken: false
+      # Kubernetes would otherwise set variables such as REDIS_PORT=tcp://..., which clash with ours.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: billing-service
+          image: rosterbill/billing-service
+          ports:
+            - { name: http, containerPort: 8082 }
+          env:
+            - { name: DATABASE_URL, value: "jdbc:postgresql://postgres:5432/billing" }
+            - { name: DATABASE_USER, value: billing }
+            - { name: KAFKA_BOOTSTRAP_SERVERS, value: "kafka:9092" }
+            - { name: REDIS_HOST, value: redis }
+            - { name: LOGGING_STRUCTURED_FORMAT_CONSOLE, value: ecs }
+          envFrom:
+            # Must hold DATABASE_PASSWORD and JWT_SECRET. Each environment supplies its own.
+            - secretRef: { name: billing-service }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          lifecycle:
+            # Keeps serving until load balancers have stopped sending requests here.
+            preStop: { sleep: { seconds: 5 } }
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: billing-service
+spec:
+  selector: { app: billing-service }
+  ports:
+    - { name: http, port: 80, targetPort: http }

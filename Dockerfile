@@ -14,7 +14,7 @@ RUN for service in timesheet billing; do \
 
 FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS runtime
 WORKDIR /app
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50"
 COPY deploy/healthcheck.sh /healthcheck.sh
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "application.jar"]

@@ -1,0 +1,19 @@
+# The services for a throwaway local cluster. See scripts/kind.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rosterbill
+resources:
+  - ../base
+images:
+  - { name: rosterbill/timesheet-service, newTag: local }
+  - { name: rosterbill/billing-service, newTag: local }
+# For local use only. A real environment creates these secrets outside Git.
+secretGenerator:
+  - name: timesheet-service
+    literals:
+      - DATABASE_PASSWORD=local-timesheet
+      - JWT_SECRET=local-development-secret-do-not-deploy
+  - name: billing-service
+    literals:
+      - DATABASE_PASSWORD=local-billing
+      - JWT_SECRET=local-development-secret-do-not-deploy
